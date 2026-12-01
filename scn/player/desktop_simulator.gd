@@ -2,10 +2,11 @@ class_name DesktopSimulator
 extends Node
 
 ## ПК-симулятор VR-игрока поверх нод XROrigin3D, XRToolsPlayerBody и XRToolsFunctionPickup.
-## На Meta Quest 3 полностью удаляется через queue_free() до активации.
+
+const DAY_NIGHT_SCRIPT := preload("res://scn/main/day_night_cycle.gd")
 
 const STANDING_EYE_HEIGHT: float = 1.65
-const CROUCH_EYE_HEIGHT: float = 0.55 # В 3 раза ниже исходного роста глаз
+const CROUCH_EYE_HEIGHT: float = 0.55
 const SWING_DURATION: float = 0.24
 const PITCH_LIMIT_RAD: float = deg_to_rad(85.0)
 const HAND_BLEND_SPEED: float = 18.0
@@ -18,6 +19,7 @@ const DESKTOP_KEY_BINDINGS: Dictionary[StringName, Key] = {
 	&"desktop_move_right": KEY_D,
 	&"desktop_jump": KEY_SPACE,
 	&"desktop_crouch": KEY_CTRL,
+	&"desktop_sprint": KEY_SHIFT,
 	&"desktop_drop_left": KEY_Q,
 	&"desktop_drop_right": KEY_G,
 	&"desktop_use": KEY_E,
@@ -28,6 +30,11 @@ const DESKTOP_KEY_BINDINGS: Dictionary[StringName, Key] = {
 	&"desktop_slot_3": KEY_3,
 	&"desktop_slot_4": KEY_4,
 	&"desktop_toggle_cursor": KEY_ESCAPE,
+	&"desktop_time_pause": KEY_P,
+	&"desktop_time_dawn": KEY_L,
+	&"desktop_time_day": KEY_SEMICOLON,
+	&"desktop_time_dusk": KEY_APOSTROPHE,
+	&"desktop_time_night": KEY_BACKSLASH,
 }
 
 const DESKTOP_MOUSE_BINDINGS: Dictionary[StringName, MouseButton] = {
@@ -35,22 +42,19 @@ const DESKTOP_MOUSE_BINDINGS: Dictionary[StringName, MouseButton] = {
 	&"desktop_right_action": MOUSE_BUTTON_RIGHT,
 }
 
-## Порядок вызова в XRToolsPlayerBody (совместимость с интерфейсом XRToolsMovementProvider)
 @export var order: int = 15
 
 @export_group("Движение и камера")
 @export_range(0.0005, 0.01, 0.0001) var mouse_sensitivity: float = 0.0022
-## Минимум >= 1.5 м/с для стабильной ходьбы в присяде и старта разгона
 @export_range(1.6, 12.0, 0.1) var walk_speed: float = 5.0
 @export_range(1.6, 6.0, 0.1) var crouch_speed: float = 2.2
+@export_range(1.0, 6.0, 0.5) var sprint_multiplier: float = 3.0
 @export_range(1.0, 10.0, 0.1) var crouch_transition_rate: float = 4.0
 
 @export_group("Взаимодействие и пояс")
 @export_range(0.5, 5.0, 0.1) var grab_range: float = 2.2
-## Слоты пояса XRToolsSnapZone (1-4). Если пусто, берутся ноды из группы &"belt_slot"
 @export var belt_slots: Array[XRToolsSnapZone] = []
 
-## Поля совместимости с XRToolsPlayerBody
 var enabled: bool = false
 var is_active: bool = false
 
@@ -64,7 +68,6 @@ var _right_pickup: XRToolsFunctionPickup
 var _left_hand_visual: XRToolsHand
 var _right_hand_visual: XRToolsHand
 var _grab_ray: RayCast3D
-
 var _hud_layer: CanvasLayer
 var _crosshair: ColorRect
 var _hovered_pickable: XRToolsPickable
@@ -72,11 +75,10 @@ var _hovered_pickable: XRToolsPickable
 var _pitch: float = 0.0
 var _current_eye_height: float = STANDING_EYE_HEIGHT
 var _is_crouching: bool = false
-
+var _menu_speed_multiplier: float = 1.0
 var _left_swing_t: float = -1.0
 var _right_swing_t: float = -1.0
 var _two_hand_phase: float = 0.0
-
 var _left_local_to_head: Transform3D
 var _right_local_to_head: Transform3D
 var _left_grip_forced: bool = false
@@ -84,13 +86,11 @@ var _right_grip_forced: bool = false
 
 
 func _ready() -> void:
-	# Остаёмся неактивными до явного вызова activate() из player.gd
 	set_process(false)
 	set_physics_process(false)
 	set_process_unhandled_input(false)
 
 
-## Активирует ПК-тестировщик (вызывается из player.gd, если OpenXR не запущен)
 func activate() -> void:
 	if enabled:
 		return
@@ -104,30 +104,22 @@ func activate() -> void:
 	_head = origin.get_node_or_null(^"Head") as XRCamera3D
 	_left_hand = origin.get_node_or_null(^"LeftHand") as XRController3D
 	_right_hand = origin.get_node_or_null(^"RightHand") as XRController3D
-
-	assert(_player_body != null and _head != null and _left_hand != null and _right_hand != null,
-		"[DesktopSimulator] Не найдены PlayerBody / Head / LeftHand / RightHand под Player.")
+	assert(_player_body and _head and _left_hand and _right_hand,
+		"[DesktopSimulator] Не найдены PlayerBody / Head / LeftHand / RightHand.")
 
 	_left_pickup = XRToolsFunctionPickup.find_instance(_left_hand)
 	_right_pickup = XRToolsFunctionPickup.find_instance(_right_hand)
 	_left_hand_visual = XRToolsHand.find_instance(_left_hand)
 	_right_hand_visual = XRToolsHand.find_instance(_right_hand)
+	assert(_left_pickup and _right_pickup, "[DesktopSimulator] Не найдены XRToolsFunctionPickup.")
 
-	assert(_left_pickup != null and _right_pickup != null,
-		"[DesktopSimulator] На LeftHand/RightHand не найдены ноды XRToolsFunctionPickup.")
-
-	# Синхронизируем высоту глаз ПК-режима с капсулой PlayerBody без калибровки VR-роста
 	_current_eye_height = STANDING_EYE_HEIGHT
 	_head.position = Vector3(0.0, _current_eye_height, 0.0)
 	_head.rotation = Vector3.ZERO
 	_player_body.player_calibrate_height = false
 	_player_body.player_height_offset = 0.0
-	_player_body.player_height_min = minf(
-		_player_body.player_height_min,
-		CROUCH_EYE_HEIGHT + _player_body.player_head_height
-	)
+	_player_body.player_height_min = minf(_player_body.player_height_min, CROUCH_EYE_HEIGHT + _player_body.player_head_height)
 
-	# Регистрируемся в PlayerBody только в ПК-режиме, чтобы в VR не было ссылки на удалённый узел
 	if not _player_body._movement_providers.has(self):
 		_player_body._movement_providers.push_back(self)
 		_player_body._movement_providers.sort_custom(_player_body.sort_by_order)
@@ -141,35 +133,31 @@ func activate() -> void:
 	_right_local_to_head = _get_rest_local_transform(false)
 	_apply_hand_transforms_to_origin()
 
-	# Физика симулятора должна выполняться ДО PlayerBody (0) и XRToolsHand (-70)
 	process_physics_priority = -90
 	enabled = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
 	set_process(true)
 	set_physics_process(true)
 	set_process_unhandled_input(true)
 
 
-## Совместимость с XRToolsPlayerBody
+func set_speed_multiplier(multiplier: float) -> void:
+	_menu_speed_multiplier = maxf(multiplier, 0.1)
+
+
 func physics_pre_movement(_delta: float, _player_body_ref: XRToolsPlayerBody) -> void:
 	pass
 
 
-## Передаёт WASD-движение и прыжок (Space) в XRToolsPlayerBody
 func physics_movement(_delta: float, player_body: XRToolsPlayerBody, _disabled: bool) -> bool:
 	if not enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return false
 
-	var move_input := Input.get_vector(
-		&"desktop_move_left",
-		&"desktop_move_right",
-		&"desktop_move_back",
-		&"desktop_move_forward"
-	)
-
+	var move_input := Input.get_vector(&"desktop_move_left", &"desktop_move_right", &"desktop_move_back", &"desktop_move_forward")
 	if move_input.length_squared() > 0.001:
-		var speed := crouch_speed if _is_crouching else walk_speed
+		var base_speed := crouch_speed if _is_crouching else walk_speed
+		var sprint := sprint_multiplier if Input.is_action_pressed(&"desktop_sprint") else 1.0
+		var speed := base_speed * _menu_speed_multiplier * sprint
 		player_body.ground_control_velocity += move_input * speed
 		var vel_len := player_body.ground_control_velocity.length()
 		if vel_len > speed:
@@ -177,7 +165,6 @@ func physics_movement(_delta: float, player_body: XRToolsPlayerBody, _disabled: 
 
 	if Input.is_action_pressed(&"desktop_jump"):
 		player_body.request_jump()
-
 	return false
 
 
@@ -226,6 +213,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_belt_slot(2)
 	elif event.is_action_pressed(&"desktop_slot_4"):
 		_handle_belt_slot(3)
+	elif event.is_action_pressed(&"desktop_time_pause"):
+		_handle_time_pause()
+	elif event.is_action_pressed(&"desktop_time_dawn"):
+		_handle_time_phase(DAY_NIGHT_SCRIPT.TimeOfDay.DAWN)
+	elif event.is_action_pressed(&"desktop_time_day"):
+		_handle_time_phase(DAY_NIGHT_SCRIPT.TimeOfDay.DAY)
+	elif event.is_action_pressed(&"desktop_time_dusk"):
+		_handle_time_phase(DAY_NIGHT_SCRIPT.TimeOfDay.DUSK)
+	elif event.is_action_pressed(&"desktop_time_night"):
+		_handle_time_phase(DAY_NIGHT_SCRIPT.TimeOfDay.NIGHT)
 
 
 func _physics_process(delta: float) -> void:
@@ -237,7 +234,6 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	# Синхронизация между тиками физики для плавного поворота мыши и без 1-кадрового лага мешей рук
 	_apply_hand_transforms_to_origin()
 	_sync_visual_hands_transform()
 	_update_crosshair_target()
@@ -324,13 +320,25 @@ func _build_hud() -> void:
 	label.add_theme_font_size_override(&"font_size", 13)
 	label.text = (
 		"ПК-режим (Esc — курсор)\n"
-		+ "WASD: шаг | Space: прыжок | Ctrl: присед\n"
+		+ "WASD: шаг | Shift: бег x3 | Space: прыжок | Ctrl: присед\n"
 		+ "ЛКМ / ПКМ: левая / правая рука (взять / взмах)\n"
-		+ "Q / G: бросить (Л / П) | F: поменять руки\n"
-		+ "E: ко рту / две руки | Tab: часы | 1-4: пояс"
+		+ "Q / G: бросить (Л / П) | F: поменять руки | E: ко рту / две руки\n"
+		+ "Tab: часы | 1-4: пояс | P: пауза | L ; ' \\: рассвет/день/закат/ночь"
 	)
 	panel.add_child(label)
 	_hud_layer.add_child(panel)
+
+
+func _handle_time_pause() -> void:
+	var cycle := get_tree().get_first_node_in_group(&"day_night_cycle")
+	if cycle and cycle.has_method(&"toggle_pause"):
+		cycle.call(&"toggle_pause")
+
+
+func _handle_time_phase(phase: int) -> void:
+	var cycle := get_tree().get_first_node_in_group(&"day_night_cycle")
+	if cycle and cycle.has_method(&"set_time_of_day"):
+		cycle.call(&"set_time_of_day", phase)
 
 
 func _update_crouch(delta: float) -> void:
@@ -355,8 +363,7 @@ func _get_ceiling_safe_eye_height() -> float:
 		return STANDING_EYE_HEIGHT
 
 	var current_top := _current_eye_height + _player_body.player_head_height
-	var standing_top := STANDING_EYE_HEIGHT + _player_body.player_head_height
-	var needed_up := standing_top - current_top
+	var needed_up := (STANDING_EYE_HEIGHT + _player_body.player_head_height) - current_top
 	if needed_up <= 0.01:
 		return STANDING_EYE_HEIGHT
 
@@ -364,7 +371,6 @@ func _get_ceiling_safe_eye_height() -> float:
 	_ceiling_cast.position = Vector3(0.0, current_top - sphere.radius, 0.0)
 	_ceiling_cast.target_position = Vector3.UP * needed_up
 	_ceiling_cast.force_shapecast_update()
-
 	if not _ceiling_cast.is_colliding():
 		return STANDING_EYE_HEIGHT
 
@@ -391,35 +397,25 @@ func _update_hands_motion(delta: float) -> void:
 
 	var left_target := _get_rest_local_transform(true)
 	var right_target := _get_rest_local_transform(false)
-
 	var left_fast := false
 	var right_fast := false
 
 	if use_held and has_left and has_right:
 		_two_hand_phase += delta * 22.0
 		var stroke := sin(_two_hand_phase)
-		left_target = Transform3D(
-			Basis.from_euler(Vector3(0.25, -0.45, -0.35)),
-			Vector3(-0.055 + 0.025 * stroke, -0.18 + 0.055 * stroke, -0.44 + 0.045 * stroke)
-		)
-		right_target = Transform3D(
-			Basis.from_euler(Vector3(0.25, 0.45, 0.35)),
-			Vector3(0.055 - 0.025 * stroke, -0.18 - 0.055 * stroke, -0.44 - 0.045 * stroke)
-		)
+		left_target = Transform3D(Basis.from_euler(Vector3(0.25, -0.45, -0.35)), Vector3(-0.055 + 0.025 * stroke, -0.18 + 0.055 * stroke, -0.44 + 0.045 * stroke))
+		right_target = Transform3D(Basis.from_euler(Vector3(0.25, 0.45, 0.35)), Vector3(0.055 - 0.025 * stroke, -0.18 - 0.055 * stroke, -0.44 - 0.045 * stroke))
 		left_fast = true
 		right_fast = true
 	else:
 		_two_hand_phase = 0.0
-		var eating_right := use_held and has_right
-		var eating_left := use_held and not has_right and has_left
-
-		if eating_right:
+		if use_held and has_right:
 			right_target = _get_mouth_local_transform(false)
 		elif _right_swing_t >= 0.0:
 			right_target = _get_swing_local_transform(false, _right_swing_t)
 			right_fast = true
 
-		if eating_left:
+		if use_held and not has_right and has_left:
 			left_target = _get_mouth_local_transform(true)
 		elif watch_held:
 			left_target = _get_watch_local_transform()
@@ -427,10 +423,8 @@ func _update_hands_motion(delta: float) -> void:
 			left_target = _get_swing_local_transform(true, _left_swing_t)
 			left_fast = true
 
-	var left_alpha := 1.0 - exp((-42.0 if left_fast else -HAND_BLEND_SPEED) * delta)
-	var right_alpha := 1.0 - exp((-42.0 if right_fast else -HAND_BLEND_SPEED) * delta)
-	_left_local_to_head = _left_local_to_head.interpolate_with(left_target, left_alpha)
-	_right_local_to_head = _right_local_to_head.interpolate_with(right_target, right_alpha)
+	_left_local_to_head = _left_local_to_head.interpolate_with(left_target, 1.0 - exp((-42.0 if left_fast else -HAND_BLEND_SPEED) * delta))
+	_right_local_to_head = _right_local_to_head.interpolate_with(right_target, 1.0 - exp((-42.0 if right_fast else -HAND_BLEND_SPEED) * delta))
 
 
 func _apply_hand_transforms_to_origin() -> void:
@@ -478,10 +472,7 @@ func _update_crosshair_target() -> void:
 			_hovered_pickable.request_highlight(self, true)
 
 	if is_instance_valid(_crosshair):
-		var can_grab_any := (
-			not is_instance_valid(_left_pickup.picked_up_object)
-			or not is_instance_valid(_right_pickup.picked_up_object)
-		)
+		var can_grab_any := not is_instance_valid(_left_pickup.picked_up_object) or not is_instance_valid(_right_pickup.picked_up_object)
 		_crosshair.color = Color(0.45, 1.0, 0.55, 0.95) if (target and can_grab_any) else Color(1.0, 1.0, 1.0, 0.75)
 
 
@@ -531,8 +522,9 @@ func _drop_from_hand(is_left: bool) -> void:
 		return
 
 	pickup.drop_object()
-	if item is RigidBody3D and not item.freeze and item.linear_velocity.length_squared() < 0.25:
-		item.linear_velocity += (-_head.global_basis.z * DROP_FORWARD_PUSH) + Vector3.UP * 0.25
+	var rb := item as RigidBody3D
+	if rb and not rb.freeze and rb.linear_velocity.length_squared() < 0.25:
+		rb.linear_velocity += (-_head.global_basis.z * DROP_FORWARD_PUSH) + Vector3.UP * 0.25
 	_sync_hand_grips()
 
 
@@ -551,7 +543,6 @@ func _swap_hands() -> void:
 		_left_pickup._pick_up_object(right_item)
 	if left_item and left_item.can_pick_up(_right_pickup):
 		_right_pickup._pick_up_object(left_item)
-
 	_sync_hand_grips()
 
 
@@ -605,7 +596,9 @@ func _resolve_belt_slot(slot_index: int) -> XRToolsSnapZone:
 
 
 func _can_snap_to_zone(item: Node3D, slot: XRToolsSnapZone) -> bool:
-	if not item.has_method(&"pick_up") or item is XRToolsClimbable:
+	if not item.has_method(&"pick_up"):
+		return false
+	if item.has_method(&"is_xr_class") and item.call(&"is_xr_class", "XRToolsClimbable"):
 		return false
 	if not slot.snap_require.is_empty() and not item.is_in_group(slot.snap_require):
 		return false
@@ -624,13 +617,7 @@ func _get_rest_local_transform(is_left: bool) -> Transform3D:
 
 func _get_swing_local_transform(is_left: bool, elapsed: float) -> Transform3D:
 	var u := clampf(elapsed / SWING_DURATION, 0.0, 1.0)
-	var lunge_k: float
-	if u < 0.38:
-		var t := u / 0.38
-		lunge_k = 1.0 - pow(1.0 - t, 2.0)
-	else:
-		lunge_k = 1.0 - (u - 0.38) / 0.62
-
+	var lunge_k := (1.0 - pow(1.0 - u / 0.38, 2.0)) if u < 0.38 else (1.0 - (u - 0.38) / 0.62)
 	var side := -1.0 if is_left else 1.0
 	var base := _get_rest_local_transform(is_left)
 	base.origin += Vector3(-0.10 * side * lunge_k, 0.04 * lunge_k, -0.42 * lunge_k)
@@ -647,6 +634,5 @@ func _get_mouth_local_transform(is_left: bool) -> Transform3D:
 
 
 func _get_watch_local_transform() -> Transform3D:
-	# Поворот -75° вокруг Y направляет внутреннюю сторону запястья (+X у LeftHand) прямо к глазам
 	var rot := Basis(Vector3.RIGHT, deg_to_rad(10.0)) * Basis(Vector3.UP, deg_to_rad(-75.0))
 	return Transform3D(rot, Vector3(-0.07, -0.11, -0.32))

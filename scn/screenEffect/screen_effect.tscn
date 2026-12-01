@@ -17,3 +17,6 @@ material = SubResource("StandardMaterial3D_akaxv")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.1)
 mesh = SubResource("QuadMesh_64j2i")
 script = ExtResource("1_bn5ls")
+vignette_inner_radius = 0.06
+vignette_outer_radius = 1.06
+vignette_center_fill = 0.4

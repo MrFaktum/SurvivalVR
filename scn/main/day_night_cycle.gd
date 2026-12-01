@@ -1,12 +1,28 @@
 class_name DayNightCycle
 extends DirectionalLight3D
 
-## Цикл дня и ночи: управляет солнцем, ночным лунным светом, небом и фоновым освещением.
+## Цикл дня и ночи: управляет солнцем, ночным лунным светом, небом, окружением и ручным контролем времени.
 
 signal day_started
 signal night_started
+signal time_pause_changed(paused: bool)
+
+enum TimeOfDay {
+	DAWN,  ## Рассвет
+	DAY,   ## Полдень
+	DUSK,  ## Закат
+	NIGHT, ## Полночь
+}
 
 const ENV_UPDATE_INTERVAL: float = 0.05
+
+## Углы относительно стартового Transform3D в main.tscn: sun_height = cos(angle + 45°)
+const PHASE_ANGLES_DEG: Dictionary[TimeOfDay, float] = {
+	TimeOfDay.DAWN: 232.0,  # cos(277°) ≈ +0.12 (солнце поднимается на востоке)
+	TimeOfDay.DAY: -45.0,   # cos(0°) = +1.00 (полдень)
+	TimeOfDay.DUSK: 38.0,   # cos(83°) ≈ +0.12 (солнце садится на западе)
+	TimeOfDay.NIGHT: 135.0, # cos(180°) = -1.00 (глубокая ночь)
+}
 
 const DAY_LIGHT_COLOR := Color(1.0, 0.96, 0.88)
 const SUNSET_LIGHT_COLOR := Color(1.0, 0.45, 0.18)
@@ -31,7 +47,7 @@ const DUSK_AMBIENT_COLOR := Color(0.35, 0.25, 0.30)
 ## Ссылка на WorldEnvironment (если пусто — найдётся соседняя нода "WorldEnvironment")
 @export var world_environment: WorldEnvironment
 ## Выводить в консоль замеры лагов (кадры > 25 мс и время прогрева)
-@export var debug_perf_log: bool = true
+@export var debug_perf_log: bool = false
 
 @export_group("Дневной свет и сумерки")
 @export_range(0.1, 3.0, 0.05) var day_light_energy: float = 1.2
@@ -60,6 +76,8 @@ var daylight_factor: float = 1.0
 var _env: Environment
 var _sky_mat: ProceduralSkyMaterial
 var _moon_light: DirectionalLight3D
+var _initial_basis: Basis
+var _cycle_angle_rad: float = 0.0
 var _env_timer: float = 0.0
 var _was_night: bool = false
 var _warming_up: bool = false
@@ -67,6 +85,9 @@ var _warmup_done: bool = false
 
 
 func _ready() -> void:
+	add_to_group(&"day_night_cycle")
+	_initial_basis = basis
+
 	if not world_environment and get_parent():
 		world_environment = get_parent().get_node_or_null(^"WorldEnvironment") as WorldEnvironment
 
@@ -74,7 +95,6 @@ func _ready() -> void:
 		_env = world_environment.environment
 		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		if _env.sky:
-			# Оптимизация неба для мобильного GPU Quest 3: инкрементальное обновление + лёгкий размер radiance
 			_env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 			_env.sky.radiance_size = Sky.RADIANCE_SIZE_64
 			if _env.sky.sky_material is ProceduralSkyMaterial:
@@ -94,8 +114,11 @@ func _process(delta: float) -> void:
 	if _warming_up:
 		return
 
-	if not pause_cycle and day_speed > 0.0:
-		rotate_x(deg_to_rad(day_speed * delta))
+	if pause_cycle or day_speed <= 0.0:
+		return
+
+	_cycle_angle_rad = fposmod(_cycle_angle_rad + deg_to_rad(day_speed * delta), TAU)
+	basis = _initial_basis * Basis(Vector3.RIGHT, _cycle_angle_rad)
 
 	_env_timer += delta
 	var should_update_env := _env_timer >= ENV_UPDATE_INTERVAL
@@ -114,14 +137,47 @@ func _process(delta: float) -> void:
 		var light_switched := (prev_sun_vis != visible) or (prev_moon_vis != moon_vis)
 		if delta > 0.025 or light_switched or apply_ms > 5.0:
 			print(
-				"[DayNightPerf] frame=%.1fms | apply=%.2fms | h=%.3f | Sun=%s | Moon=%s | switched=%s | upd_env=%s"
-				% [delta * 1000.0, apply_ms, sun_height, str(visible), str(moon_vis), str(light_switched), str(should_update_env)]
+				"[DayNightPerf] frame=%.1fms | apply=%.2fms | h=%.3f | Sun=%s | Moon=%s"
+				% [delta * 1000.0, apply_ms, sun_height, str(visible), str(moon_vis)]
 			)
 
 
 ## Возвращает true, когда наступила ночь (солнце за горизонтом)
 func is_night() -> bool:
 	return sun_height < 0.0
+
+
+## Переключает паузу времени суток (для ПК-тестера и будущего VR-меню)
+func toggle_pause() -> bool:
+	set_paused(not pause_cycle)
+	return pause_cycle
+
+
+## Явно включает или выключает паузу времени суток
+func set_paused(paused: bool) -> void:
+	if pause_cycle == paused:
+		return
+	pause_cycle = paused
+	time_pause_changed.emit(pause_cycle)
+	print("[Time] Пауза времени: %s" % ("ВКЛ" if pause_cycle else "ВЫКЛ"))
+
+
+## Мгновенно выставляет нужное время суток (работает даже на паузе)
+func set_time_of_day(phase: TimeOfDay) -> void:
+	var target_deg: float = PHASE_ANGLES_DEG.get(phase, 0.0)
+	_cycle_angle_rad = fposmod(deg_to_rad(target_deg), TAU)
+	basis = _initial_basis * Basis(Vector3.RIGHT, _cycle_angle_rad)
+	_env_timer = 0.0
+	if not _warming_up:
+		_apply_cycle(true)
+
+	var phase_names := {
+		TimeOfDay.DAWN: "Рассвет",
+		TimeOfDay.DAY: "День",
+		TimeOfDay.DUSK: "Закат",
+		TimeOfDay.NIGHT: "Ночь",
+	}
+	print("[Time] Установлено: %s" % phase_names.get(phase, ""))
 
 
 func _setup_moon_light() -> void:
@@ -133,7 +189,6 @@ func _setup_moon_light() -> void:
 	if not _moon_light:
 		_moon_light = DirectionalLight3D.new()
 		_moon_light.name = "MoonLight"
-		# Тени на луне строго выключены ради производительности Quest 3
 		_moon_light.shadow_enabled = false
 		_moon_light.visible = false
 		_moon_light.light_energy = 0.0
@@ -141,7 +196,6 @@ func _setup_moon_light() -> void:
 
 
 func _warmup_shaders() -> void:
-	# Ждём 3 кадра, чтобы OpenXR-сессия на Quest 3 успела запуститься и начать вывод в шлем
 	for _i: int in 3:
 		if not is_inside_tree():
 			return
@@ -153,7 +207,6 @@ func _warmup_shaders() -> void:
 	_warming_up = true
 	var t_start := Time.get_ticks_usec()
 
-	# Прогреваем альтернативный вариант освещения на реальном отрисованном кадре GPU
 	if global_basis.z.y >= 0.0:
 		visible = false
 		_moon_light.visible = true
@@ -175,11 +228,10 @@ func _warmup_shaders() -> void:
 	_apply_cycle(true)
 
 	if debug_perf_log:
-		print("[DayNightPerf] Прогрев ночного/дневного шейдера завершён за %.1f мс." % warmup_ms)
+		print("[DayNightPerf] Прогрев шейдера завершён за %.1f мс." % warmup_ms)
 
 
 func _apply_cycle(update_env: bool) -> void:
-	# В Godot DirectionalLight3D светит вдоль -Z, значит направление НА солнце в небе = +Z
 	sun_height = global_basis.z.y
 	daylight_factor = clampf((sun_height + 0.12) / 0.37, 0.0, 1.0)
 
@@ -191,7 +243,6 @@ func _apply_cycle(update_env: bool) -> void:
 		else:
 			day_started.emit()
 
-	# 1. Строго 1 активный DirectionalLight3D за раз (без перекрытия Sun + MoonLight)
 	if sun_height >= 0.0:
 		if sun_height >= 0.25:
 			light_energy = day_light_energy
@@ -221,7 +272,6 @@ func _apply_cycle(update_env: bool) -> void:
 	if not update_env or not _env:
 		return
 
-	# 2. Небо и фоновый свет (20 Гц)
 	var sky_top: Color
 	var sky_horizon: Color
 	var ground_col: Color
