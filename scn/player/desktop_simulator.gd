@@ -192,6 +192,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_head.rotation = Vector3(_pitch, 0.0, 0.0)
 		return
 
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			_handle_page_scroll(mb.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+			return
+
 	if event.is_echo():
 		return
 
@@ -321,12 +327,23 @@ func _build_hud() -> void:
 	label.text = (
 		"ПК-режим (Esc — курсор)\n"
 		+ "WASD: шаг | Shift: бег x3 | Space: прыжок | Ctrl: присед\n"
-		+ "ЛКМ / ПКМ: левая / правая рука (взять / взмах)\n"
+		+ "ЛКМ / ПКМ: левая / правая рука | Колесо: страницы дощечки\n"
 		+ "Q / G: бросить (Л / П) | F: поменять руки | E: ко рту / две руки\n"
 		+ "Tab: часы | 1-4: пояс | P: пауза | L ; ' \\: рассвет/день/закат/ночь"
 	)
 	panel.add_child(label)
 	_hud_layer.add_child(panel)
+
+
+func _handle_page_scroll(forward: bool) -> void:
+	var method := &"next_page" if forward else &"prev_page"
+	var right_obj := _right_pickup.picked_up_object
+	if is_instance_valid(right_obj) and right_obj.has_method(method):
+		right_obj.call(method)
+		return
+	var left_obj := _left_pickup.picked_up_object
+	if is_instance_valid(left_obj) and left_obj.has_method(method):
+		left_obj.call(method)
 
 
 func _handle_time_pause() -> void:

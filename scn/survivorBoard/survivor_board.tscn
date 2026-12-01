@@ -1,0 +1,12 @@
+[gd_scene format=3 uid="uid://dggm0o8oh8byn"]
+
+[ext_resource type="Script" uid="uid://55xrvppqlach" path="res://scn/survivorBoard/survivor_board.gd" id="1_r27po"]
+
+[node name="SurvivorBoard" type="RigidBody3D" unique_id=2112238929]
+collision_layer = 21
+mass = 0.8
+freeze = true
+continuous_cd = true
+script = ExtResource("1_r27po")
+release_mode = 0
+second_hand_grab = 1

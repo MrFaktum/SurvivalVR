@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" uid="uid://cmvrrnevcxysj" path="res://scn/flyAgaric/flyAgaric.tscn" id="6_1xxhc"]
 [ext_resource type="PackedScene" uid="uid://dsynruxuepkwr" path="res://scn/island/island.tscn" id="7_64j2i"]
 [ext_resource type="PackedScene" uid="uid://b71u34ivd00fd" path="res://scn/poisonDartFrog/poison_dart_frog.tscn" id="7_akaxv"]
+[ext_resource type="PackedScene" uid="uid://dggm0o8oh8byn" path="res://scn/survivorBoard/survivor_board.tscn" id="8_7222c"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_y4fp4"]
 
@@ -89,6 +90,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.3656933, 3.1023405, 0)
 
 [node name="PoisonDartFrog" parent="Objects" unique_id=1954009440 instance=ExtResource("7_akaxv")]
 transform = Transform3D(-4.363752e-08, -0.058111668, -0.9983101, -2.5401419e-09, 0.9983101, -0.058111668, 1, 0, -4.371139e-08, 1.661, 1.7570213, 0)
+
+[node name="SurvivorBoard" parent="Objects" unique_id=2112238929 instance=ExtResource("8_7222c")]
+transform = Transform3D(-4.366574e-08, 0.99895585, -0.04568659, -1.9970259e-09, 0.04568659, 0.99895585, 1, 4.3711395e-08, 1.2407986e-15, 1.2417487, 1.7490833, 0.47648525)
 
 [node name="Island" parent="." unique_id=1663441141 instance=ExtResource("7_64j2i")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9240303, 0.18322563, -356.9816)
