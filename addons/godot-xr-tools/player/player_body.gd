@@ -99,7 +99,7 @@ const NEAR_GROUND_DISTANCE := 1.0
 @export var physics : XRToolsGroundPhysicsSettings: set = set_physics
 
 ## Option for specifying when ground control is allowed
-@export var ground_control : GroundControl = GroundControl.ON_GROUND
+@export var ground_control : GroundControl = GroundControl.ALWAYS
 
 
 ## Player 3D Velocity - modified by [XRToolsMovementProvider] nodes
@@ -182,6 +182,9 @@ var _fade : XRToolsFade
 
 # Fade value
 var _fade_value : float = 0.0
+
+# Jump cooldown to prevent double jump while still within ON_GROUND_DISTANCE
+var _jump_cooldown : float = 0.0
 
 ## XROrigin3D node
 @onready var origin_node : XROrigin3D = XRHelpers.get_xr_origin(self)
@@ -294,6 +297,9 @@ func _physics_process(delta: float):
 		set_physics_process(false)
 		return
 
+	if _jump_cooldown > 0.0:
+		_jump_cooldown = maxf(0.0, _jump_cooldown - delta)
+
 	# We're handling physics right now
 	_in_physics_movement = true
 
@@ -396,9 +402,8 @@ func request_jump(skip_jump_velocity := false):
 	if !on_ground:
 		return
 
-	# Skip if we have any vertical velocity with regards to the ground-plane
-	var ground_relative := velocity - ground_velocity
-	if abs(ground_relative.dot(ground_vector)) > 0.01:
+	# Skip if jumped very recently (prevents double-jump before leaving ON_GROUND_DISTANCE)
+	if _jump_cooldown > 0.0:
 		return
 
 	# Skip if jump disabled on this ground
@@ -415,7 +420,12 @@ func request_jump(skip_jump_velocity := false):
 
 	# Perform the jump
 	if !skip_jump_velocity:
+		var ground_relative := velocity - ground_velocity
+		var vn := ground_relative.dot(ground_vector)
+		if vn < 0.0:
+			velocity -= ground_vector * vn
 		velocity += ground_vector * jump_velocity * XRServer.world_scale
+	_jump_cooldown = 0.15
 
 	# Report the jump
 	emit_signal("player_jumped")
@@ -432,8 +442,8 @@ func move_player(p_velocity: Vector3) -> Vector3:
 	var transform_before_movement : Transform3D = global_transform
 	
 	# Обычная скорость ходьбы от стика всегда больше 1.0 м/с.
-	# Если скорость меньше 1.5 — это физический шум выталкивания из склона.
-	if Vector2(velocity.x, velocity.z).length() < 1.5:
+	# Если игрок стоит на месте и скорость меньше 1.5 — это физический шум выталкивания из склона.
+	if ground_control_velocity.length_squared() < 0.01 and Vector2(velocity.x, velocity.z).length() < 1.5:
 		velocity.x = 0.0
 		velocity.z = 0.0
 	

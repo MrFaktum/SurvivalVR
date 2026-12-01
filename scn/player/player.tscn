@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" uid="uid://b4kad2kuba1yn" path="res://addons/godot-xr-tools/hands/scenes/lowpoly/left_hand_low.tscn" id="4_ufis8"]
 [ext_resource type="PackedScene" uid="uid://diyu06cw06syv" path="res://addons/godot-xr-tools/player/player_body.tscn" id="5_7kq1b"]
 [ext_resource type="PackedScene" uid="uid://l2n30mpbkdyw" path="res://addons/godot-xr-tools/hands/scenes/lowpoly/right_hand_low.tscn" id="7_pbaik"]
+[ext_resource type="PackedScene" uid="uid://c2q5phg8w08o" path="res://addons/godot-xr-tools/functions/movement_jump.tscn" id="10_hjebe"]
+[ext_resource type="Script" uid="uid://bslmmh5su7qof" path="res://scn/player/desktop_simulator.gd" id="11_rjv32"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_wvhbo"]
 radius = 0.07
@@ -73,3 +75,9 @@ pose = &"grip"
 transform = Transform3D(1, 0, 0, 0, 0.70710677, 0.70710677, 0, -0.70710677, 0.70710677, 0, 0, 0)
 
 [node name="MovementTurn" parent="RightHand" unique_id=1588602565 instance=ExtResource("4_7kq1b")]
+
+[node name="MovementJump" parent="RightHand" unique_id=49273514 instance=ExtResource("10_hjebe")]
+jump_button_action = "ax_button"
+
+[node name="DesktopSimulator" type="Node" parent="." unique_id=577655643]
+script = ExtResource("11_rjv32")
