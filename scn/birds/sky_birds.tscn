@@ -1,0 +1,58 @@
+[gd_scene format=4 uid="uid://bdot7q5623b3b"]
+
+[ext_resource type="Script" uid="uid://cot6qagq5ryni" path="res://scn/birds/sky_birds.gd" id="1_3oh2m"]
+
+[sub_resource type="Shader" id="Shader_3oh2m"]
+code = "
+shader_type spatial;
+render_mode cull_disabled, blend_mix;
+
+uniform float flock_alpha : hint_range(0.0, 1.0) = 1.0;
+
+void vertex() {
+	float wing_factor = clamp(abs(VERTEX.x) / 0.92, 0.0, 1.0);
+	float bend = wing_factor * wing_factor;
+	float phase = INSTANCE_CUSTOM.r * 6.28318;
+	float flap_freq = INSTANCE_CUSTOM.g;
+	// Чередование серии взмахов и парения на потоке воздуха
+	float glide_mask = smoothstep(-0.3, 0.25, sin(TIME * 0.45 + phase));
+	float flap = sin(TIME * flap_freq + phase) * glide_mask;
+	VERTEX.y += flap * 0.34 * bend + glide_mask * 0.04 * wing_factor;
+}
+
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.85;
+	ALPHA = flock_alpha;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ot77a"]
+render_priority = 0
+shader = SubResource("Shader_3oh2m")
+shader_parameter/flock_alpha = 1.0
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_n6dhc"]
+_surfaces = [{
+"aabb": AABB(-0.92, -0.06, -0.45, 1.84, 0.13, 0.92999995),
+"attribute_data": PackedByteArray("6url/+rq5f/q6uX/6url/8HGzP/Bxsz/6url/+rq5f/Bxsz/6url/8HGzP/q6uX/6url/8HGzP/q6uX/6url/8HGzP/Bxsz/6url/8HGzP/Bxsz/wcbM/zg9R//Bxsz/6url/+rq5f/Bxsz/6url/8HGzP/Bxsz/6url/8HGzP/Bxsz/wcbM/8HGzP84PUf/"),
+"format": 34359738383,
+"material": SubResource("ShaderMaterial_ot77a"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 36,
+"vertex_data": PackedByteArray("AAAAAAAAAABmZua+AAAAAI/CdT3NzEy9AAAAAI/Cdb0K1yO9AAAAAI/CdT3NzEy9KVwPvgrXozyPwvU+KVwPPgrXozyPwvU+AAAAAAAAAABmZua+AAAAAI/Cdb0K1yO9KVwPvgrXozyPwvU+AAAAAAAAAABmZua+KVwPPgrXozyPwvU+AAAAAI/Cdb0K1yO9AAAAAAAAAABmZua+rkfhvilcjz0pXA++AAAAAI/CdT3NzEy9AAAAAI/CdT3NzEy9rkfhvilcjz0pXA++zczMvs3MTD0pXA8+AAAAAI/CdT3NzEy9zczMvs3MTD0pXA8+KVwPvgrXozyPwvU+rkfhvilcjz0pXA++H4VrvwrXozyuR2E+zczMvs3MTD0pXA8+AAAAAAAAAABmZua+AAAAAI/CdT3NzEy9rkfhPilcjz0pXA++AAAAAI/CdT3NzEy9rkfhPilcjz0pXA++zczMPs3MTD0pXA8+AAAAAI/CdT3NzEy9KVwPPgrXozyPwvU+zczMPs3MTD0pXA8+rkfhPilcjz0pXA++zczMPs3MTD0pXA8+H4VrPwrXozyuR2E+GURMWRSIU9Z5auAWShihykZNaMMQUCereWrgFkoYocqFrxksHj0srXlQGSyBO0bSGURMWRSIU9ZGTWjDEFAnq4WvGSwePSytGURMWRSIU9Z5UBksgTtG0kZNaMMQUCerGURMWRSIU9ZVf64AqgBWwHlq4BZKGKHKeWrgFkoYocpVf64AqgBWwOmJ+gCLCiy/eWrgFkoYocrpifoAiwosv4WvGSwePSytVX+uAKoAVsAVjjQF9A4PvemJ+gCLCiy/GURMWRSIU9Z5auAWShihyt9/FBAdAhW3eWrgFkoYocrffxQQHQIVt3RxugTqDfDBeWrgFkoYocp5UBksgTtG0nRxugTqDfDB338UEB0CFbd0cboE6g3wwelxNAWiDUHC")
+}]
+
+[sub_resource type="MultiMesh" id="MultiMesh_xbg4m"]
+transform_format = 1
+use_custom_data = true
+instance_count = 14
+mesh = SubResource("ArrayMesh_n6dhc")
+buffer = PackedFloat32Array(-0.835758, 0.20837785, 1.0742582, -37.64537, 0.33311018, 1.3360319, 0, 3.341149, -1.0423481, 0.2598866, -0.86134356, -46.950893, 0.86621094, 8.9765625, 0, 0, -1.021041, -0.25457412, -0.9259905, 66.62958, -0.33910438, 1.3600734, 0, -1.3260744, 0.89848465, 0.2240174, -1.0522988, -58.631977, 0.66552734, 9.09375, 0, 0, 0.5786803, 0.1442812, 0.7879141, -36.921257, -0.239062, 0.95882523, 0, 7.3898606, -0.76450974, -0.19061367, 0.59639573, 48.777645, 0.48535156, 10.0625, 0, 0, -0.5898268, 0.14706035, 0.8393974, -77.22354, 0.25072613, 1.0056076, 0, -13.774233, -0.8144636, 0.20306861, -0.6078836, -106.63429, 0.26049805, 9.7109375, 0, 0, 0.7455458, 0.18588544, -0.9108135, -48.721107, -0.28828052, 1.15623, 0, 0.471509, 0.8837585, 0.22034574, 0.7683697, -57.75325, 0.94091797, 8.6015625, 0, 0, 0.9058751, 0.22586003, -0.40082812, -107.72054, -0.24579617, 0.9858346, 0, -6.562757, 0.38892183, 0.096969105, 0.9336072, -46.247955, 0.0079956055, 9.1640625, 0, 0, 0.5419509, -0.13512354, 0.9734332, 66.50223, 0.27150723, 1.088956, 0, -0.25990018, -0.9445181, 0.2354948, 0.55854195, -115.900826, 0.49194336, 7.6289063, 0, 0, 0.90217584, 0.22493769, -0.84614736, -94.61562, -0.30413765, 1.2198294, 0, -8.806272, 0.82101315, 0.20470157, 0.92979467, -86.1037, 0.8276367, 8.6796875, 0, 0, -0.60753053, -0.15147439, -1.2453555, 26.190168, -0.33721417, 1.3524922, 0, -13.363478, 1.208363, 0.30127877, -0.62612927, -52.091595, 0.28344727, 7.4960938, 0, 0, 0.2632401, -0.06563313, 1.2300957, 12.949152, 0.30473888, 1.2222409, 0, -1.3767419, -1.1935567, 0.2975871, 0.27129883, -58.712734, 0.3876953, 9.078125, 0, 0, -0.47439337, -0.118279554, 1.2278839, 29.436464, -0.3197342, 1.2823838, 0, -2.5948403, -1.1914105, -0.297052, -0.48891628, 73.92792, 0.9477539, 10.015625, 0, 0, -0.8296065, -0.20684414, -0.72661966, 86.68087, -0.27144969, 1.0887252, 0, -0.42699033, 0.705036, 0.1757852, -0.8550038, -73.66519, 0.18640137, 10.0546875, 0, 0, -0.43070856, 0.107387714, 1.1050193, -18.871067, 0.28809127, 1.1554708, 0, 6.842277, -1.0721955, 0.26732835, -0.44389412, -46.977177, 0.44970703, 9.765625, 0, 0, 0.74317867, 0.18529525, 0.87359595, -81.044106, -0.28106898, 1.127306, 0, -11.697449, -0.8476464, -0.21134199, 0.76593, 92.43638, 0.65283203, 9.9375, 0, 0)
+
+[node name="SkyBirds" type="MultiMeshInstance3D" unique_id=1268073082]
+cast_shadow = 0
+custom_aabb = AABB(-150, -26, -150, 300, 52, 300)
+multimesh = SubResource("MultiMesh_xbg4m")
+script = ExtResource("1_3oh2m")

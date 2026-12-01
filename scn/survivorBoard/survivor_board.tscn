@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://55xrvppqlach" path="res://scn/survivorBoard/survivor_board.gd" id="1_r27po"]
 
 [node name="SurvivorBoard" type="RigidBody3D" unique_id=2112238929]
-collision_layer = 21
+collision_layer = 5
 mass = 0.8
 freeze = true
 continuous_cd = true
