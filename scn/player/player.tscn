@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" uid="uid://c2q5phg8w08o" path="res://addons/godot-xr-tools/functions/movement_jump.tscn" id="10_hjebe"]
 [ext_resource type="Script" uid="uid://bslmmh5su7qof" path="res://scn/player/desktop_simulator.gd" id="11_rjv32"]
 [ext_resource type="Script" uid="uid://b4qdu6o47cb7g" path="res://scn/audio/sound_manager.gd" id="12_rjv32"]
+[ext_resource type="Script" uid="uid://dnlkkhvryidc1" path="res://scn/player/player_belt.gd" id="13_wfgjt"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_wvhbo"]
 radius = 0.07
@@ -28,6 +29,9 @@ script = ExtResource("1_ufis8")
 [node name="PlayerBody" parent="." unique_id=42147687 instance=ExtResource("5_7kq1b")]
 collision_layer = 524296
 floor_max_angle = 0.9599311
+
+[node name="PlayerBelt" type="Node3D" parent="PlayerBody" unique_id=601990866]
+script = ExtResource("13_wfgjt")
 
 [node name="Head" type="XRCamera3D" parent="." unique_id=1282443324]
 

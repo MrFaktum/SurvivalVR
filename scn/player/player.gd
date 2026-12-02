@@ -1,10 +1,11 @@
 extends XROrigin3D
 
-## Точка входа игрока: переключает VR/ПК-режимы, обрабатывает респавн, VR-спринт и быстрое переключение времени в VR.
+## Точка входа игрока: переключает VR/ПК-режимы, обрабатывает респавн, VR-спринт, звук и пояс.
 
 const DESKTOP_SIM_SCRIPT := preload("res://scn/player/desktop_simulator.gd")
 const DAY_NIGHT_SCRIPT := preload("res://scn/main/day_night_cycle.gd")
 const SOUND_MANAGER_SCRIPT := preload("res://scn/audio/sound_manager.gd")
+const PLAYER_BELT_SCRIPT := preload("res://scn/player/player_belt.gd")
 
 ## Принудительно запустить ПК-тестировщик даже при подключенном шлеме (только на ПК)
 @export var force_desktop_mode: bool = false
@@ -34,6 +35,11 @@ func _ready() -> void:
 	_splash_player = AudioStreamPlayer.new()
 	_splash_player.name = "SeaSplashPlayer"
 	add_child(_splash_player)
+
+	if _player_body and not _player_body.get_node_or_null(^"PlayerBelt"):
+		var belt: Node3D = PLAYER_BELT_SCRIPT.new()
+		belt.name = "PlayerBelt"
+		_player_body.add_child(belt)
 
 	if not get_node_or_null(^"SoundManager"):
 		var sm: Node = SOUND_MANAGER_SCRIPT.new()
