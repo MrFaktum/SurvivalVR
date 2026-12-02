@@ -1,12 +1,12 @@
 extends Area3D
 
+const SOUND_MANAGER := preload("res://scn/audio/sound_manager.gd")
+
 @onready var crumbs: CPUParticles3D = $Crumbs
 
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
-
-	# Прогреваем шейдер частиц крошек на старте (против VR-лага)
 	crumbs.emitting = true
 
 
@@ -21,9 +21,15 @@ func _on_body_entered(body: Node3D) -> void:
 	crumbs.color = food_data.crumb_color
 	crumbs.emitting = true
 
+	SOUND_MANAGER.play_action(&"eat", global_position)
+	SOUND_MANAGER.rumble(&"eat", 0.35, 90)
+
 	print("Съедено! Голод: +", food_data.food_value, " Вода: +", food_data.water_value)
 	if food_data.poison_value > 0.0:
 		print("ОТРАВЛЕНИЕ! Урон: ", food_data.poison_value)
+		SOUND_MANAGER.play_action(&"poison", global_position)
+		SOUND_MANAGER.rumble(&"poison", 0.75, 280)
+
 		var screen := get_parent().get_node_or_null(^"ScreenEffect/ScreenEffectMesh") as ScreenEffectMesh
 		if screen:
 			screen.trigger_channel(

@@ -7,11 +7,12 @@ extends XRToolsPickable
 signal goal_completed(goal_id: StringName)
 signal page_changed(page_index: int, page_count: int)
 
+const SOUND_MANAGER := preload("res://scn/audio/sound_manager.gd")
+
 const LABEL_WIDTH_PX: float = 290.0
 const LABEL_PIXEL_SIZE: float = 0.00095
 const LABEL_FONT_SIZE: int = 20
 const LABEL_LINE_SPACING_PX: float = 3.0
-## Полезная высота области текста (0.32 м ≈ 336 px, чтобы текст не залезал на нижний колонтитул)
 const PAGE_MAX_HEIGHT_PX: float = 330.0
 const GOAL_GAP_PX: float = 10.0
 
@@ -75,7 +76,6 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	# Гарантируем физику и слои до кэширования в XRToolsPickable._ready()
 	collision_layer = 5
 	collision_mask = 1
 	continuous_cd = true
@@ -107,6 +107,8 @@ func next_page() -> void:
 		return
 	_current_page = next_idx
 	_apply_current_page()
+	if not Engine.is_editor_hint():
+		SOUND_MANAGER.play_action(&"page_turn", global_position)
 	page_changed.emit(_current_page, _pages.size())
 
 
@@ -119,10 +121,12 @@ func prev_page() -> void:
 		return
 	_current_page = prev_idx
 	_apply_current_page()
+	if not Engine.is_editor_hint():
+		SOUND_MANAGER.play_action(&"page_turn", global_position)
 	page_changed.emit(_current_page, _pages.size())
 
 
-## Отмечает цель выполненной по ID (find_food, loot_crates, build_campfire, craft_torch, signal_rescue)
+## Отмечает цель выполненной по ID
 func complete_goal(goal_id: StringName) -> void:
 	for goal: Dictionary in _goals:
 		if goal["id"] == goal_id:
@@ -155,7 +159,6 @@ func _build_board_visuals() -> void:
 		col = CollisionShape3D.new()
 		col.name = "BoardCollider"
 		var box_shape := BoxShape3D.new()
-		# Толщина 8 см + continuous_cd предотвращают проваливание сквозь тонкий меш острова
 		box_shape.size = Vector3(0.36, 0.46, 0.08)
 		col.shape = box_shape
 		add_child(col)
@@ -254,7 +257,6 @@ func _repaginate_and_refresh() -> void:
 		var goal_block := "%s %s" % [mark, String(goal["text"])]
 		var block_h := _measure_block_height_px(goal_block, font)
 
-		# Если текущий пункт цели целиком не помещается в рамку страницы — переносим весь пункт на новую
 		if current_blocks.size() > 1 and (used_px + block_h > PAGE_MAX_HEIGHT_PX):
 			_pages.append("\n\n".join(current_blocks))
 			current_blocks = [next_header, goal_block]
@@ -328,18 +330,10 @@ func _disconnect_vr_controllers() -> void:
 func _on_left_ctrl_button(button_name: String) -> void:
 	if button_name == "trigger_click":
 		prev_page()
-		_rumble_page_turn(&"left_hand")
+		SOUND_MANAGER.rumble(&"board_page", 0.20, 30, [&"left_hand"])
 
 
 func _on_right_ctrl_button(button_name: String) -> void:
 	if button_name == "trigger_click":
 		next_page()
-		_rumble_page_turn(&"right_hand")
-
-
-func _rumble_page_turn(tracker_name: StringName) -> void:
-	if XRServer.primary_interface:
-		var rumble := XRToolsRumbleEvent.new()
-		rumble.magnitude = 0.20
-		rumble.duration_ms = 30
-		XRToolsRumbleManager.add(&"board_page", rumble, [tracker_name])
+		SOUND_MANAGER.rumble(&"board_page", 0.20, 30, [&"right_hand"])

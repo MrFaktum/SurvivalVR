@@ -4,6 +4,7 @@ extends XROrigin3D
 
 const DESKTOP_SIM_SCRIPT := preload("res://scn/player/desktop_simulator.gd")
 const DAY_NIGHT_SCRIPT := preload("res://scn/main/day_night_cycle.gd")
+const SOUND_MANAGER_SCRIPT := preload("res://scn/audio/sound_manager.gd")
 
 ## Принудительно запустить ПК-тестировщик даже при подключенном шлеме (только на ПК)
 @export var force_desktop_mode: bool = false
@@ -33,6 +34,11 @@ func _ready() -> void:
 	_splash_player = AudioStreamPlayer.new()
 	_splash_player.name = "SeaSplashPlayer"
 	add_child(_splash_player)
+
+	if not get_node_or_null(^"SoundManager"):
+		var sm: Node = SOUND_MANAGER_SCRIPT.new()
+		sm.name = "SoundManager"
+		add_child(sm)
 
 	xr_interface = XRServer.find_interface("OpenXR")
 	_desktop_sim = get_node_or_null(^"DesktopSimulator")
@@ -94,12 +100,7 @@ func respawn_from_sea(splash_stream: AudioStream = null) -> void:
 	if screen and screen.has_method(&"trigger_effect"):
 		screen.trigger_effect(Color(0.08, 0.35, 0.55), 0.35)
 
-	if XRServer.primary_interface:
-		var rumble := XRToolsRumbleEvent.new()
-		rumble.magnitude = 0.65
-		rumble.duration_ms = 220
-		XRToolsRumbleManager.add(&"sea_splash", rumble)
-
+	SOUND_MANAGER_SCRIPT.rumble(&"sea_splash", 0.65, 220)
 	get_tree().create_timer(0.4).timeout.connect(func() -> void: _respawn_cooldown = false)
 
 
@@ -137,12 +138,7 @@ func _set_vr_time_of_day(phase: int) -> void:
 		return
 
 	cycle.call(&"set_time_of_day", phase)
-
-	if XRServer.primary_interface:
-		var rumble := XRToolsRumbleEvent.new()
-		rumble.magnitude = 0.25
-		rumble.duration_ms = 40
-		XRToolsRumbleManager.add(&"vr_time_switch", rumble, [&"left_hand"])
+	SOUND_MANAGER_SCRIPT.rumble(&"vr_time_switch", 0.25, 40, [&"left_hand"])
 
 
 func _apply_vr_speed() -> void:

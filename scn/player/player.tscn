@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" uid="uid://l2n30mpbkdyw" path="res://addons/godot-xr-tools/hands/scenes/lowpoly/right_hand_low.tscn" id="7_pbaik"]
 [ext_resource type="PackedScene" uid="uid://c2q5phg8w08o" path="res://addons/godot-xr-tools/functions/movement_jump.tscn" id="10_hjebe"]
 [ext_resource type="Script" uid="uid://bslmmh5su7qof" path="res://scn/player/desktop_simulator.gd" id="11_rjv32"]
+[ext_resource type="Script" uid="uid://b4qdu6o47cb7g" path="res://scn/audio/sound_manager.gd" id="12_rjv32"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_wvhbo"]
 radius = 0.07
@@ -81,3 +82,6 @@ jump_button_action = "ax_button"
 
 [node name="DesktopSimulator" type="Node" parent="." unique_id=577655643]
 script = ExtResource("11_rjv32")
+
+[node name="SoundManager" type="Node" parent="." unique_id=1406801238]
+script = ExtResource("12_rjv32")
